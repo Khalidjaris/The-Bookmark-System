@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Marginalia — video study desk</title>
+<style>
+  /* ---- tokens ---------------------------------------------------------- */
+  :root{
+    --ink:#14161a;        /* workspace background */
+    --panel:#1e222a;      /* raised chrome */
+    --panel-2:#272c36;    /* hover / inputs */
+    --line:#343a46;       /* hairlines on dark */
+    --paper:#f7f3ea;      /* transcript surface */
+    --paper-edge:#e7e0d0;
+    --ink-on-paper:#2a2722;
+    --muted:#8b919e;      /* dim text on dark */
+    --muted-paper:#8c8576;
+    --amber:#f2b03c;      /* highlighter */
+    --amber-soft:#f7e7c2;
+    --coral:#e8654e;      /* voice / record */
+    --note:#6fb2c9;       /* text note accent */
+    --focus:#9fb4ff;
+    --r:10px;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --serif:"Iowan Old Style","Charter",Georgia,"Times New Roman",serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:var(--ink);color:#e8eaef;font-family:var(--sans);
+    -webkit-font-smoothing:antialiased;font-size:15px;line-height:1.5;
+  }
+  button{font-family:inherit;cursor:pointer}
+  ::selection{background:var(--amber);color:#231c08}
+
+  /* ---- masthead -------------------------------------------------------- */
+  header{
+    display:flex;align-items:center;gap:14px;padding:14px 20px;
+    border-bottom:1px solid var(--line);background:linear-gradient(var(--panel),var(--ink));
+  }
+  .brand{display:flex;align-items:baseline;gap:10px;flex:0 0 auto}
+  .brand h1{
+    font-family:var(--serif);font-weight:600;font-size:20px;letter-spacing:.2px;margin:0;
+  }
+  .brand h1 em{font-style:italic;color:var(--amber)}
+  .brand .tag{color:var(--muted);font-size:12px;letter-spacing:.04em;text-transform:uppercase}
+  .urlbar{display:flex;gap:8px;flex:1 1 auto;max-width:720px;margin-left:auto}
+  .urlbar input{
+    flex:1;min-width:0;background:var(--panel-2);border:1px solid var(--line);color:#eef0f4;
+    padding:10px 12px;border-radius:var(--r);font-size:14px;
+  }
+  .urlbar input:focus{outline:2px solid var(--focus);outline-offset:1px;border-color:transparent}
+  .btn{
+    border:1px solid var(--line);background:var(--panel-2);color:#eef0f4;
+    padding:10px 14px;border-radius:var(--r);font-size:14px;font-weight:550;white-space:nowrap;
+    transition:background .12s,border-color .12s,transform .05s;
+  }
+  .btn:hover{background:#323844}
+  .btn:active{transform:translateY(1px)}
+  .btn.primary{background:var(--amber);border-color:var(--amber);color:#231c08}
+  .btn.primary:hover{background:#f6bd57}
+  .btn.ghost{background:transparent}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+
+  /* ---- workspace grid -------------------------------------------------- */
+  main{
+    display:grid;grid-template-columns:minmax(320px,1.05fr) minmax(360px,1.25fr) minmax(280px,0.9fr);
+    gap:1px;background:var(--line);height:calc(100vh - 63px);
+  }
+  .col{background:var(--ink);overflow:hidden;display:flex;flex-direction:column;min-height:0}
+  .col-head{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    padding:11px 16px;border-bottom:1px solid var(--line);flex:0 0 auto;
+  }
+  .col-head h2{
+    margin:0;font-size:11px;font-weight:650;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);
+  }
+  .col-body{flex:1 1 auto;overflow:auto;min-height:0}
+
+  /* ---- player ---------------------------------------------------------- */
+  .player-wrap{padding:16px;display:flex;flex-direction:column;gap:14px}
+  .frame{position:relative;width:100%;aspect-ratio:16/9;background:#000;border-radius:var(--r);overflow:hidden;border:1px solid var(--line)}
+  .frame.empty{
+    display:flex;align-items:center;justify-content:center;text-align:center;color:var(--muted);
+    background:repeating-linear-gradient(135deg,#16181d,#16181d 12px,#191c22 12px,#191c22 24px);
+    padding:24px;font-size:14px;
+  }
+  #player{width:100%;height:100%}
+  .transport{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .clock{font-family:var(--mono);font-size:13px;color:var(--muted)}
+  .clock b{color:#eef0f4;font-weight:600}
+  .rec-btn{
+    display:inline-flex;align-items:center;gap:8px;border:1px solid var(--coral);
+    background:rgba(232,101,78,.12);color:#f4a99b;padding:9px 13px;border-radius:999px;font-weight:600;font-size:13px;
+  }
+  .rec-btn .dot{width:9px;height:9px;border-radius:50%;background:var(--coral)}
+  .rec-btn.live{background:var(--coral);color:#2a0f0a;border-color:var(--coral)}
+  .rec-btn.live .dot{background:#2a0f0a;animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.25}}
+  .resume-pill{
+    font-size:12px;color:var(--amber);background:rgba(242,176,60,.1);
+    border:1px solid rgba(242,176,60,.35);padding:6px 10px;border-radius:999px;
+  }
+
+  /* ---- transcript (paper) --------------------------------------------- */
+  .paper-col .col-body{background:var(--paper);color:var(--ink-on-paper);position:relative}
+  .paper-col .col-head{background:var(--paper);border-bottom:1px solid var(--paper-edge)}
+  .paper-col .col-head h2{color:var(--muted-paper)}
+  .transcript{padding:22px 26px 120px;max-width:64ch;margin:0 auto;font-family:var(--serif);font-size:17px;line-height:1.72}
+  .seg{display:block;padding:3px 6px;margin:1px -6px;border-radius:6px;cursor:pointer;transition:background .12s}
+  .seg:hover{background:rgba(0,0,0,.04)}
+  .seg .ts{
+    font-family:var(--mono);font-size:11px;color:var(--muted-paper);
+    margin-right:8px;user-select:none;vertical-align:1px;
+  }
+  .seg.active{background:rgba(242,176,60,.16);box-shadow:inset 3px 0 0 var(--amber)}
+  .seg mark{background:var(--amber-soft);color:inherit;padding:0 .5px;border-radius:2px;box-shadow:0 1px 0 rgba(216,160,40,.5) inset}
+  .seg mark.has-note{box-shadow:0 -2px 0 var(--note) inset}
+  .paper-empty{padding:48px 26px;color:var(--muted-paper);font-family:var(--sans);text-align:center}
+
+  /* selection popover */
+  .pop{
+    position:absolute;z-index:30;background:var(--ink);border:1px solid var(--line);
+    border-radius:10px;padding:6px;display:flex;gap:4px;box-shadow:0 10px 30px rgba(0,0,0,.45);
+    transform:translate(-50%,-100%);
+  }
+  .pop button{
+    border:0;background:transparent;color:#e8eaef;font-size:13px;font-weight:550;
+    padding:7px 10px;border-radius:7px;display:flex;align-items:center;gap:6px;
+  }
+  .pop button:hover{background:var(--panel-2)}
+  .pop .sw{width:10px;height:10px;border-radius:3px}
+
+  /* ---- captures -------------------------------------------------------- */
+  .caps{padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+  .cap{
+    border:1px solid var(--line);border-radius:var(--r);background:var(--panel);
+    padding:10px 12px;display:flex;flex-direction:column;gap:7px;position:relative;
+  }
+  .cap .row{display:flex;align-items:center;gap:8px}
+  .cap .tstamp{
+    font-family:var(--mono);font-size:12px;color:#cfd3db;background:var(--panel-2);
+    border:1px solid var(--line);padding:2px 7px;border-radius:6px;cursor:pointer;
+  }
+  .cap .tstamp:hover{border-color:var(--amber);color:var(--amber)}
+  .cap .kind{font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:650}
+  .cap.k-highlight{border-left:3px solid var(--amber)} .cap.k-highlight .kind{color:var(--amber)}
+  .cap.k-note{border-left:3px solid var(--note)} .cap.k-note .kind{color:var(--note)}
+  .cap.k-voice{border-left:3px solid var(--coral)} .cap.k-voice .kind{color:#f0917e}
+  .cap .quote{font-family:var(--serif);font-size:14px;color:#dfe2e8;line-height:1.5}
+  .cap .body{font-size:14px;color:#e8eaef;white-space:pre-wrap}
+  .cap audio{width:100%;height:34px}
+  .cap .del{
+    margin-left:auto;border:0;background:transparent;color:var(--muted);font-size:13px;padding:2px 6px;border-radius:6px;
+  }
+  .cap .del:hover{color:var(--coral);background:rgba(232,101,78,.1)}
+  .caps-empty{padding:34px 18px;color:var(--muted);text-align:center;font-size:14px}
+  .caps-empty span{display:block;font-size:26px;margin-bottom:8px;opacity:.5}
+
+  /* inline note editor */
+  .note-edit{display:flex;flex-direction:column;gap:8px}
+  .note-edit textarea{
+    width:100%;min-height:64px;resize:vertical;background:var(--panel-2);border:1px solid var(--line);
+    color:#eef0f4;border-radius:8px;padding:8px 10px;font-family:var(--sans);font-size:14px;
+  }
+  .note-edit textarea:focus{outline:2px solid var(--focus);outline-offset:1px}
+  .note-edit .acts{display:flex;gap:6px;justify-content:flex-end}
+  .mini{font-size:13px;padding:6px 11px}
+
+  /* toast */
+  #toast{
+    position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);
+    background:var(--panel);border:1px solid var(--line);color:#eef0f4;padding:10px 16px;
+    border-radius:999px;font-size:13px;opacity:0;pointer-events:none;transition:.22s;z-index:60;
+  }
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  /* ---- responsive: stack ---------------------------------------------- */
+  @media (max-width:920px){
+    main{grid-template-columns:1fr;height:auto}
+    .col-body{max-height:none}
+    .paper-col .col-body{max-height:60vh}
+    .col{overflow:visible}
+  }
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>Margin<em>alia</em></h1>
+      <span class="tag">video study desk</span>
+    </div>
+    <div class="urlbar">
+      <input id="url" type="text" placeholder="Paste a YouTube link and press Load" autocomplete="off" spellcheck="false" />
+      <button class="btn primary" id="load">Load</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- LEFT: player -->
+    <section class="col">
+      <div class="col-head"><h2>Player</h2><span id="resume" class="resume-pill" hidden></span></div>
+      <div class="col-body">
+        <div class="player-wrap">
+          <div class="frame empty" id="frame"><div>Load a video to begin.<br/>Its transcript appears in the middle — highlight it, jot notes, or record a thought at any moment.</div></div>
+          <div class="transport">
+            <button class="rec-btn" id="rec" disabled><span class="dot"></span><span id="recLabel">Record a thought</span></button>
+            <span class="clock"><b id="cur">0:00</b> <span id="dur">/ 0:00</span></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MIDDLE: transcript -->
+    <section class="col paper-col">
+      <div class="col-head"><h2>Transcript</h2><span id="langTag" class="clock"></span></div>
+      <div class="col-body" id="paperBody">
+        <div class="paper-empty">The transcript will render here once a video is loaded.</div>
+      </div>
+    </section>
+
+    <!-- RIGHT: captures -->
+    <section class="col">
+      <div class="col-head">
+        <h2>Captures</h2>
+        <button class="btn ghost mini" id="export" disabled>Export</button>
+      </div>
+      <div class="col-body">
+        <div class="caps" id="caps">
+          <div class="caps-empty"><span>✦</span>Highlights, notes, and voice memos land here — each with a timestamp you can click to jump back.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast"></div>
+
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+/* =====================================================================
+   Marginalia — front-end logic
+   - YouTube IFrame player + active-line sync + resume
+   - paper transcript with substring highlighting
+   - text notes + voice memos anchored to the video timeline
+   - everything persists locally (annotations in localStorage,
+     audio blobs in IndexedDB), keyed per video id
+   ===================================================================== */
+
+const $ = (s,el=document)=>el.querySelector(s);
+const fmt = t => { t=Math.max(0,Math.floor(t||0)); const m=Math.floor(t/60), s=t%60;
+  const h=Math.floor(m/60); const mm=h?String(m%60).padStart(2,'0'):m;
+  return (h?`${h}:`:'')+`${mm}:${String(s).padStart(2,'0')}`; };
+
+let player=null, ready=false, videoId=null, segments=[], activeIdx=-1;
+let state=null;            // {position, language, highlights:[], notes:[], voice:[]}
+let pollTimer=null, saveTimer=null;
+
+/* ---------- tiny IndexedDB for audio blobs ------------------------------ */
+const idb = (()=> {
+  let dbp;
+  const open = ()=> dbp || (dbp = new Promise((res,rej)=>{
+    const r = indexedDB.open('marginalia',1);
+    r.onupgradeneeded = ()=> r.result.createObjectStore('audio');
+    r.onsuccess = ()=> res(r.result); r.onerror=()=>rej(r.error);
+  }));
+  const tx = async (mode,fn)=>{ const db=await open();
+    return new Promise((res,rej)=>{ const t=db.transaction('audio',mode);
+      const st=t.objectStore('audio'); const out=fn(st);
+      t.oncomplete=()=>res(out&&out.result); t.onerror=()=>rej(t.error); }); };
+  return {
+    put:(k,blob)=>tx('readwrite',st=>st.put(blob,k)),
+    get:(k)=>tx('readonly',st=>st.get(k)),
+    del:(k)=>tx('readwrite',st=>st.delete(k)),
+  };
+})();
+
+/* ---------- persistence ------------------------------------------------- */
+const KEY = id => 'va:'+id;
+function blankState(){ return {position:0,language:'',highlights:[],notes:[],voice:[],segments:null}; }
+function load(id){ try{ return JSON.parse(localStorage.getItem(KEY(id))) || blankState(); }
+  catch{ return blankState(); } }
+function save(){ if(!videoId) return; localStorage.setItem(KEY(videoId), JSON.stringify(state)); }
+function queueSave(){ clearTimeout(saveTimer); saveTimer=setTimeout(save,400); }
+
+/* ---------- toast ------------------------------------------------------- */
+let toastT;
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),1900); }
+
+/* =====================================================================
+   Load video + transcript
+   ===================================================================== */
+$('#load').addEventListener('click', loadVideo);
+$('#url').addEventListener('keydown', e=>{ if(e.key==='Enter') loadVideo(); });
+
+async function loadVideo(){
+  const url = $('#url').value.trim();
+  if(!url){ toast('Paste a YouTube link first.'); return; }
+  $('#load').disabled=true; $('#load').textContent='Loading…';
+  setPaper('<div class="paper-empty">Fetching transcript…</div>');
+  try{
+    const r = await fetch('/api/transcript?url='+encodeURIComponent(url));
+    const data = await r.json();
+    if(!r.ok) throw new Error(data.error || 'Could not load transcript.');
+    videoId = data.videoId;
+    state = load(videoId);
+    state.language = data.language;
+    state.segments = data.segments;      // cache so resume is instant offline
+    segments = data.segments;
+    save();
+    mountPlayer(videoId, state.position);
+    renderTranscript();
+    renderCaptures();
+    $('#langTag').textContent = data.language ? ('lang: '+data.language) : '';
+    $('#export').disabled=false; $('#rec').disabled=false;
+  }catch(err){
+    setPaper('<div class="paper-empty">'+escapeHtml(err.message)+'</div>');
+    toast(err.message);
+  }finally{
+    $('#load').disabled=false; $('#load').textContent='Load';
+  }
+}
+
+/* re-open the most recent video automatically */
+window.addEventListener('DOMContentLoaded', ()=>{
+  const last = localStorage.getItem('va:last');
+  if(last){ const s=load(last); if(s.segments){
+    videoId=last; state=s; segments=s.segments;
+    $('#langTag').textContent = s.language?('lang: '+s.language):'';
+    renderTranscript(); renderCaptures(); $('#export').disabled=false; $('#rec').disabled=false;
+    // player mounts on first user gesture-free; we can mount now too:
+    if(window.YT && YT.Player) mountPlayer(last, s.position);
+  }}
+});
+
+/* =====================================================================
+   YouTube player
+   ===================================================================== */
+function onYouTubeIframeAPIReady(){ /* ready; players created on demand */ }
+window.onYouTubeIframeAPIReady = onYouTubeIframeAPIReady;
+
+function mountPlayer(id, startAt){
+  const frame=$('#frame');
+  frame.classList.remove('empty'); frame.innerHTML='<div id="player"></div>';
+  localStorage.setItem('va:last', id);
+  const make = ()=>{
+    ready=false;
+    player = new YT.Player('player',{
+      videoId:id, playerVars:{rel:0,modestbranding:1,start:Math.floor(startAt||0)},
+      events:{
+        onReady:e=>{ ready=true; if(startAt>1){ e.target.seekTo(startAt,true);
+            showResume(startAt); } startPolling(); $('#dur').textContent='/ '+fmt(e.target.getDuration()); },
+        onStateChange:e=>{ if(e.data===YT.PlayerState.PAUSED||e.data===YT.PlayerState.ENDED) save(); }
+      }
+    });
+  };
+  if(window.YT && YT.Player) make();
+  else { const prev=window.onYouTubeIframeAPIReady; window.onYouTubeIframeAPIReady=()=>{prev&&prev();make();}; }
+}
+
+function showResume(t){ const p=$('#resume'); p.hidden=false; p.textContent='Resumed at '+fmt(t);
+  setTimeout(()=>p.hidden=true,4000); }
+
+function startPolling(){
+  clearInterval(pollTimer);
+  pollTimer=setInterval(()=>{
+    if(!ready||!player||!player.getCurrentTime) return;
+    const t=player.getCurrentTime();
+    $('#cur').textContent=fmt(t);
+    state.position=t; queueSave();
+    syncActive(t);
+  },250);
+}
+
+function curTime(){ return (ready&&player&&player.getCurrentTime)?player.getCurrentTime():(state?.position||0); }
+function seek(t){ if(ready&&player){ player.seekTo(t,true); player.playVideo&&player.playVideo(); } }
+
+/* =====================================================================
+   Transcript rendering + active line
+   ===================================================================== */
+function setPaper(html){ $('#paperBody').innerHTML=html; }
+
+function renderTranscript(){
+  if(!segments.length){ setPaper('<div class="paper-empty">No transcript segments.</div>'); return; }
+  const wrap=document.createElement('div'); wrap.className='transcript';
+  segments.forEach((seg,i)=>{
+    const el=document.createElement('span'); el.className='seg'; el.dataset.i=i;
+    el.innerHTML='<span class="ts">'+fmt(seg.start)+'</span>'+segHtml(i);
+    el.querySelector('.ts').addEventListener('click',ev=>{ev.stopPropagation();seek(seg.start);});
+    wrap.appendChild(el); wrap.appendChild(document.createTextNode(' '));
+  });
+  setPaper(''); $('#paperBody').appendChild(wrap);
+  activeIdx=-1;
+}
+
+/* build a segment's inner text with <mark> spans for its highlights */
+function segHtml(i){
+  const text=segments[i].text;
+  const hs=(state.highlights||[]).filter(h=>h.seg===i)
+            .sort((a,b)=>a.s-b.s);
+  if(!hs.length) return '<span class="seg-text">'+escapeHtml(text)+'</span>';
+  let out='', cur=0;
+  hs.forEach(h=>{
+    const s=Math.max(cur,Math.min(h.s,text.length)), e=Math.max(s,Math.min(h.e,text.length));
+    if(s>cur) out+=escapeHtml(text.slice(cur,s));
+    const noted=(state.notes||[]).some(n=>n.hi===h.id);
+    out+='<mark data-h="'+h.id+'"'+(noted?' class="has-note"':'')+'>'+escapeHtml(text.slice(s,e))+'</mark>';
+    cur=e;
+  });
+  if(cur<text.length) out+=escapeHtml(text.slice(cur));
+  return '<span class="seg-text">'+out+'</span>';
+}
+
+function syncActive(t){
+  let idx=-1;
+  // linear-ish scan; segments are sorted by start
+  for(let i=0;i<segments.length;i++){ if(segments[i].start<=t+0.01) idx=i; else break; }
+  if(idx===activeIdx) return;
+  const body=$('#paperBody');
+  const prev=body.querySelector('.seg.active'); if(prev) prev.classList.remove('active');
+  const now=body.querySelector('.seg[data-i="'+idx+'"]');
+  if(now){ now.classList.add('active');
+    const r=now.getBoundingClientRect(), br=body.getBoundingClientRect();
+    if(r.top<br.top+40||r.bottom>br.bottom-40) now.scrollIntoView({block:'center',behavior:'smooth'});
+  }
+  activeIdx=idx;
+}
+
+/* clicking a <mark> jumps to its segment time */
+$('#paperBody').addEventListener('click', e=>{
+  const m=e.target.closest('mark'); if(m){ const id=m.dataset.h;
+    const h=(state.highlights||[]).find(x=>x.id===id); if(h){ seek(segments[h.seg].start); }
+    return; }
+  const seg=e.target.closest('.seg'); if(seg && !window.getSelection().toString())
+    seek(segments[+seg.dataset.i].start);
+});
+
+/* =====================================================================
+   Selection popover -> highlight / note
+   ===================================================================== */
+let pop=null, pending=null;
+
+document.addEventListener('mouseup', e=>{
+  if(e.target.closest('.pop')) return;
+  setTimeout(handleSelection,0);
+});
+document.addEventListener('selectionchange',()=>{ if(!window.getSelection().toString()) killPop(); });
+
+function handleSelection(){
+  const sel=window.getSelection();
+  const txt=sel.toString().trim();
+  if(!txt){ killPop(); return; }
+  const segText=closestSegText(sel.anchorNode), segText2=closestSegText(sel.focusNode);
+  if(!segText || segText!==segText2){ killPop(); return; } // single-segment selections only
+  const segEl=segText.closest('.seg'); const i=+segEl.dataset.i;
+  const off=offsetsWithin(segText,sel);
+  if(off.s===off.e){ killPop(); return; }
+  pending={seg:i, s:off.s, e:off.e};
+  const rect=sel.getRangeAt(0).getBoundingClientRect();
+  showPop(rect.left+rect.width/2, rect.top);
+}
+
+function closestSegText(node){ if(!node) return null;
+  const el=node.nodeType===3?node.parentElement:node; return el? el.closest('.seg-text'):null; }
+
+/* character offsets of the selection within a .seg-text element's textContent */
+function offsetsWithin(root, sel){
+  const range=sel.getRangeAt(0);
+  const pre=range.cloneRange(); pre.selectNodeContents(root); pre.setEnd(range.startContainer,range.startOffset);
+  const s=pre.toString().length;
+  return {s, e:s+sel.toString().length};
+}
+
+function showPop(x,y){
+  killPop();
+  const body=$('#paperBody'), br=body.getBoundingClientRect();
+  pop=document.createElement('div'); pop.className='pop';
+  pop.style.left=(x-br.left+body.scrollLeft)+'px';
+  pop.style.top=(y-br.top+body.scrollTop-8)+'px';
+  pop.innerHTML =
+    '<button data-a="hi"><span class="sw" style="background:var(--amber)"></span>Highlight</button>'+
+    '<button data-a="note"><span class="sw" style="background:var(--note)"></span>Add note</button>'+
+    '<button data-a="voice"><span class="sw" style="background:var(--coral)"></span>Voice memo</button>';
+  pop.querySelectorAll('button').forEach(b=>b.addEventListener('mousedown',ev=>{
+    ev.preventDefault(); doPop(b.dataset.a);
+  }));
+  body.appendChild(pop);
+}
+function killPop(){ if(pop){ pop.remove(); pop=null; } }
+
+function doPop(action){
+  if(!pending) return;
+  const hi = addHighlight(pending);            // every action creates/uses a highlight anchor
+  if(action==='note') openNoteEditor(hi);
+  else if(action==='voice') startRecording(hi);
+  else toast('Highlighted');
+  window.getSelection().removeAllRanges();
+  killPop(); pending=null;
+}
+
+function addHighlight(sel){
+  const id='h'+Date.now()+Math.random().toString(36).slice(2,6);
+  const quote=segments[sel.seg].text.slice(sel.s,sel.e);
+  const h={id, seg:sel.seg, s:sel.s, e:sel.e, time:curTime(), quote};
+  state.highlights.push(h); save();
+  refreshSeg(sel.seg); renderCaptures();
+  return h;
+}
+function refreshSeg(i){ const el=$('#paperBody').querySelector('.seg[data-i="'+i+'"]');
+  if(el){ const ts=el.querySelector('.ts'); el.innerHTML='<span class="ts">'+fmt(segments[i].start)+'</span>'+segHtml(i);
+    el.querySelector('.ts').addEventListener('click',ev=>{ev.stopPropagation();seek(segments[i].start);});
+    if(i===activeIdx) el.classList.add('active'); } }
+
+/* =====================================================================
+   Text notes (anchored to a highlight + the current video time)
+   ===================================================================== */
+function openNoteEditor(hi, existing){
+  renderCaptures();
+  const card=$('#caps').querySelector('.cap[data-hi="'+hi.id+'"]');
+  // if a note already exists for this highlight, scroll to it; else add editor
+  const host=document.createElement('div'); host.className='note-edit';
+  host.innerHTML='<textarea placeholder="Your idea, action item, or lead…"></textarea>'+
+    '<div class="acts"><button class="btn ghost mini" data-x="cancel">Cancel</button>'+
+    '<button class="btn primary mini" data-x="save">Save note</button></div>';
+  (card||$('#caps')).prepend(host);
+  const ta=host.querySelector('textarea'); ta.focus();
+  if(existing) ta.value=existing.body;
+  host.querySelector('[data-x="cancel"]').onclick=()=>{host.remove(); renderCaptures();};
+  host.querySelector('[data-x="save"]').onclick=()=>{
+    const v=ta.value.trim(); if(!v){ host.remove(); renderCaptures(); return; }
+    if(existing){ existing.body=v; }
+    else state.notes.push({id:'n'+Date.now(), hi:hi.id, seg:hi.seg, time:hi.time, body:v, quote:hi.quote});
+    save(); refreshSeg(hi.seg); renderCaptures(); toast('Note saved');
+  };
+}
+
+/* =====================================================================
+   Voice memos (MediaRecorder -> IndexedDB)
+   ===================================================================== */
+let mediaRec=null, chunks=[], recHi=null, wasPlaying=false;
+
+$('#rec').addEventListener('click', ()=>{
+  if(mediaRec && mediaRec.state==='recording') stopRecording();
+  else startRecording(null);    // record without a transcript anchor
+});
+
+async function startRecording(hi){
+  if(mediaRec && mediaRec.state==='recording'){ stopRecording(); return; }
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    recHi=hi;
+    wasPlaying = ready && player && player.getPlayerState && player.getPlayerState()===1;
+    if(wasPlaying) player.pauseVideo();           // hold the video while you think out loud
+    chunks=[]; mediaRec=new MediaRecorder(stream);
+    mediaRec.ondataavailable=e=>{ if(e.data.size) chunks.push(e.data); };
+    mediaRec.onstop=async ()=>{
+      stream.getTracks().forEach(t=>t.stop());
+      const blob=new Blob(chunks,{type:mediaRec.mimeType||'audio/webm'});
+      const id='v'+Date.now();
+      await idb.put(id, blob);
+      state.voice.push({id, time:(recHi?recHi.time:curTime()), seg:recHi?recHi.seg:null,
+        quote:recHi?recHi.quote:'', dur:null});
+      save(); renderCaptures(); toast('Voice memo saved');
+      recHi=null;
+    };
+    mediaRec.start();
+    $('#rec').classList.add('live'); $('#recLabel').textContent='Stop recording';
+  }catch(err){
+    toast('Microphone blocked — allow mic access for localhost.');
+  }
+}
+function stopRecording(){
+  if(mediaRec && mediaRec.state==='recording') mediaRec.stop();
+  $('#rec').classList.remove('live'); $('#recLabel').textContent='Record a thought';
+}
+
+/* =====================================================================
+   Captures panel (unified, chronological)
+   ===================================================================== */
+function renderCaptures(){
+  const host=$('#caps'); host.innerHTML='';
+  const items=[];
+  (state?.highlights||[]).forEach(h=>{ if(!(state.notes||[]).some(n=>n.hi===h.id))
+    items.push({type:'highlight', time:h.time, h}); });
+  (state?.notes||[]).forEach(n=>items.push({type:'note', time:n.time, n}));
+  (state?.voice||[]).forEach(v=>items.push({type:'voice', time:v.time, v}));
+  items.sort((a,b)=>a.time-b.time);
+
+  if(!items.length){
+    host.innerHTML='<div class="caps-empty"><span>✦</span>Highlights, notes, and voice memos land here — each with a timestamp you can click to jump back.</div>';
+    return;
+  }
+  items.forEach(it=>host.appendChild(renderCap(it)));
+}
+
+function renderCap(it){
+  const c=document.createElement('div');
+  c.className='cap k-'+it.type;
+  if(it.type==='highlight') c.dataset.hi=it.h.id;
+  const ts=`<button class="tstamp" data-t="${it.time}">${fmt(it.time)}</button>`;
+  if(it.type==='highlight'){
+    c.innerHTML=`<div class="row">${ts}<span class="kind">Highlight</span>
+      <button class="del" title="Delete">✕</button></div>
+      <div class="quote">"${escapeHtml(it.h.quote)}"</div>`;
+    c.querySelector('.del').onclick=()=>{ removeHighlight(it.h.id); };
+  }
+  if(it.type==='note'){
+    c.innerHTML=`<div class="row">${ts}<span class="kind">Note</span>
+      <button class="del" title="Delete">✕</button></div>
+      ${it.n.quote?`<div class="quote">"${escapeHtml(it.n.quote)}"</div>`:''}
+      <div class="body">${escapeHtml(it.n.body)}</div>`;
+    c.querySelector('.del').onclick=()=>{ state.notes=state.notes.filter(n=>n.id!==it.n.id);
+      save(); if(it.n.seg!=null) refreshSeg(it.n.seg); renderCaptures(); };
+    c.querySelector('.body').onclick=()=>{ const hi=state.highlights.find(h=>h.id===it.n.hi)||{id:it.n.hi,seg:it.n.seg,time:it.n.time,quote:it.n.quote};
+      openNoteEditor(hi, it.n); };
+  }
+  if(it.type==='voice'){
+    c.innerHTML=`<div class="row">${ts}<span class="kind">Voice</span>
+      <button class="del" title="Delete">✕</button></div>
+      ${it.v.quote?`<div class="quote">"${escapeHtml(it.v.quote)}"</div>`:''}
+      <audio controls preload="none"></audio>`;
+    const au=c.querySelector('audio');
+    idb.get(it.v.id).then(b=>{ if(b) au.src=URL.createObjectURL(b); });
+    c.querySelector('.del').onclick=()=>{ idb.del(it.v.id);
+      state.voice=state.voice.filter(v=>v.id!==it.v.id); save(); renderCaptures(); };
+  }
+  c.querySelector('.tstamp').onclick=()=>seek(it.time);
+  return c;
+}
+
+function removeHighlight(id){
+  const h=state.highlights.find(x=>x.id===id); if(!h) return;
+  state.highlights=state.highlights.filter(x=>x.id!==id);
+  state.notes=state.notes.filter(n=>n.hi!==id);    // notes were anchored to it
+  save(); refreshSeg(h.seg); renderCaptures();
+}
+
+/* =====================================================================
+   Export to Markdown
+   ===================================================================== */
+$('#export').addEventListener('click', ()=>{
+  if(!videoId) return;
+  const url='https://youtu.be/'+videoId;
+  const items=[];
+  state.highlights.forEach(h=>{ if(!state.notes.some(n=>n.hi===h.id))
+    items.push({time:h.time, line:`**Highlight** — "${h.quote}"`}); });
+  state.notes.forEach(n=>items.push({time:n.time,
+    line:`**Note** — ${n.body}${n.quote?`  \n  ↳ on: "${n.quote}"`:''}`}));
+  state.voice.forEach(v=>items.push({time:v.time,
+    line:`**Voice memo** — (audio @ ${fmt(v.time)})${v.quote?`  \n  ↳ on: "${v.quote}"`:''}`}));
+  items.sort((a,b)=>a.time-b.time);
+  let md=`# Video notes\n\n${url}\n\n`;
+  items.forEach(it=>{ const link=`${url}?t=${Math.floor(it.time)}`;
+    md+=`- [\`${fmt(it.time)}\`](${link}) ${it.line}\n`; });
+  if(!items.length) md+='_No captures yet._\n';
+  const blob=new Blob([md],{type:'text/markdown'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download=`notes-${videoId}.md`; a.click();
+  toast('Exported Markdown');
+});
+
+/* save on the way out */
+window.addEventListener('beforeunload', save);
+function escapeHtml(s){ return (s||'').replace(/[&<>"']/g,c=>(
+  {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+</script>
+</body>
+</html>
